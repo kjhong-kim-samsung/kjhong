@@ -31,7 +31,7 @@
 
 - 원인: 목록 쿼리(`catalog/views.py:29`)가 상품만 읽고, 행마다 종류 1 · 재료 1 · 재고 합 1 · 별점 2(템플릿이 `rating_summary`를 두 번 부름)를 따로 조회한다.
 - 추천 방법과 이유: 종류는 `select_related`, 재료 · 영업 매장 재고 · 보이는 리뷰는 `prefetch_related`(재고 · 리뷰는 조건을 건 `Prefetch`)로 미리 읽고 합계와 평균은 파이썬에서 낸다. 서브쿼리 없이 쿼리 수가 상품 수와 무관해지고, 요청마다 새로 읽어 R7 · 제약 2를 지킨다. 대신 재고 · 리뷰 행을 모두 메모리에 올린다. 서브쿼리 방법과 바꾸는 파일 수(2개)는 같고, 코드가 읽기 쉬워 이 방법을 고른다.
-  - 수정 파일의 근거(`catalog` · `reservations` · `bakery` · `templates` · `harness`의 `.py` · `.html` 검색):
+  - 고치는 파일의 근거(`catalog` · `reservations` · `bakery` · `templates` · `harness`의 `.py` · `.html` 검색):
     - `views.py`를 고치는 이유: `product_list`를 부르는 곳은 `catalog/urls.py:9`뿐이고, 상품 쿼리는 `catalog/views.py:29`에서 만든다. 미리 읽기는 여기에 넣는다.
     - `models.py`를 고치는 이유: 다시 조회하는 속성이 여기 있다(`:52` · `:60` · `:66`). `ingredient_names`는 `product_list.html:23`, `stock_total`은 `product_list.html:24`, `rating_summary`는 `product_list.html:27`과 `product_detail.html:21`에서만 쓴다.
     - 템플릿을 고치지 않는 이유: 속성 이름이 그대로라 지금 줄이 그대로 동작한다.
