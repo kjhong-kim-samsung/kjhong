@@ -66,3 +66,44 @@
 | 참고 | `C:\study\lab\module\app\harness\results\2\measure-after.json` | 이 리뷰에서는 다시 측정하지 않았습니다. 기존 기록은 커밋하지 않은 상태에서 잰 것입니다. | 새 측정 기록이 필요하면 호출한 쪽에서 `check.py 2 --label after`를 실행합니다. |
 
 `notes/review-2.md`는 만들지 않았습니다. 저장은 이 스킬을 부른 쪽에서 해 주세요.
+
+---
+
+## 두 번째 리뷰 — 문제 2 담당 (`requesting-code-review`, `baseline-2..fixed-2`)
+
+**결론:** 코드를 읽은 범위에서 필수 수정은 **없음**. 이번 리뷰에서는 검사를 직접 돌리지 못했다(아래 참고).
+
+### 확인한 것
+
+- 바뀐 앱 파일은 `catalog/shop_views.py` · `catalog/templatetags/member.py` · `templates/partials/header_extra.html` 3개이고, 모두 승인한 「수정 파일」 안이다. `harness/` · `catalog/tests/` · `reservations/`는 이 범위에서 변경이 없다.
+- 계산은 `member_price` 한 곳, 설정 읽기는 `discount_rate` 한 곳이다. 상세 · 장바구니 · 주문 · 목록 · 배너가 모두 이것을 쓴다.
+- 할인율 0이면 정가를 그대로 돌려주므로 P1이 지켜진다. 회원가의 10원 미만 버림은 P2와 맞다.
+- `bakery/settings.py`의 할인율 값은 바뀌지 않았고, 화면 구성과 금액 표시 형식도 그대로다.
+- 일반 등급의 버림 예외는 `test_p1`의 2,995원 사례(장바구니 · 주문)가 지킨다.
+
+### 지적
+
+| 구분 | 파일:줄 | 내용 | 고칠 방법 |
+|---|---|---|---|
+| 필수 수정 | — | 없음 | — |
+| 참고 | `catalog/tests/test_1_features.py:150-158` | R10 테스트에 `override_settings`가 없는데 「4,500원」 · 「3,910원」을 기대한다. 운영팀이 설정을 15%로 바꾸면 4,250원 · 3,690원이 되어 이 테스트와 `check.py all`이 실패할 것이다(추측: 계산과 코드 읽기로만 확인). `notes/analysis-2.md`에도 적혀 있다. 이번 diff의 결함은 아니다. | 베이스라인 테스트라 지금은 고치지 않는다. 15% 적용 전에 테스트 스킬로 할인율을 고정할지 사람이 정한다. |
+| 참고 | `catalog/shop_views.py:7` | 뷰가 템플릿 필터 모듈(`templatetags.member`)에서 계산 함수를 가져온다. 분석에서 알고 고른 방식이다. | 계산 규칙이 더 늘면 일반 모듈로 옮기고 필터는 감싸기만 한다. |
+| 참고 | `templates/partials/header_extra.html:11` | 배너 조건이 `member_tier == "gold"`라서, 골드 할인율을 0으로 두면 「골드 회원 0% 할인」이 뜬다. 조건 자체는 수정 전부터 있었다. | 운영상 0%가 가능하면 할인율이 0보다 클 때만 보인다. |
+| 참고 | `notes/FEATURE_MAP.md` F-PRICING-002 행 | 다른 행과 달리 `member.py:member_price`에 「공용」 표시가 없고 `discount_rate`도 빠져 있다. 위쪽 「공용」 표에 파일이 있어 테스트 선별에는 지장이 없다. | 메인 대화에서 표시를 맞춘다. |
+| 참고 | `notes/keep-2.md` | 「영향 범위」 표의 새 기능(회원 등급 선택, 주문 저장 · 장바구니 비우기)이 체크리스트에 없다. 테스트는 있다(F-COMMON-001 · 002). 이번 diff 밖이다. | 사람이 ★ 줄로 더할지 정한다. |
+
+### 판단에서 뺀 항목
+
+| 항목 | 이유 |
+|---|---|
+| 알 수 없는 등급이 오면 `discount_rate`가 `KeyError`를 낸다(이전 장바구니 · 주문은 정가로 처리) | `set_tier`가 `basic` · `gold`만 저장하고 세션 쿠키는 서명돼 있어 정상 흐름에서는 닿지 않는다(코드 읽기) |
+| 소수 할인율(예: 12.5%)이면 금액이 `float`가 된다 | 명세와 현재 설정은 정수 %만 쓴다 |
+| 지난 주문의 금액 | 저장된 단가를 그대로 보여 주며 스키마 변경이 없어 마이그레이션이 필요 없다 |
+| `show_member_price`가 뷰와 context processor 두 곳에 있다 | 수정 전부터 있던 중복이다 |
+| `p2_member_price.py`의 "before" 뮤테이션 찾기 문자열(`if tier == "gold":` 등)이 수정 뒤 코드에 없다 | 고치기 전용으로 표시된 검증 도구이고, 돌려서 확인하지는 않았다 |
+
+### 검사
+
+- **담당이 직접 실행한 검사: 없음.** `check.py 2`, `check.py all`, `manage.py check`, `mutate.py 2`를 Bash 명령 하나로 묶어 실행하려 했으나 자동 모드 분류기가 「Destructive or Unwanted Actions」로 막아 아무것도 실행되지 않았다. 어느 명령이 걸렸는지는 모른다. 우회하지 않았다.
+- 저장된 기록(읽기만 함): `harness/results/2/measure-after.json`은 커밋 `63a53ae`(fixed-2), `dirty: false`. 장바구니 단가 3910 · 상세 회원가 3910 · 설정 반영 화면 5/5 · 설정 참조 1 · 하드코딩 0.
+- `git diff --stat fixed-2..HEAD`에는 `notes/review-3.md`와 `reservations/views.py`만 있어, 문제 2의 파일은 그 뒤 바뀌지 않았다.

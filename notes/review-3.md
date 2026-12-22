@@ -41,3 +41,58 @@
 | 참고 | `reservations/views.py:65-78` | 합계 조회와 저장 사이에 잠금이 없습니다. 거의 동시에 들어온 두 예약이 함께 통과해 한도를 넘을 수 있습니다(추측: 동시 요청은 재현하지 않음). 이번 변경 전부터 있던 구조이고 요청 범위 밖입니다. | 필요하면 별도 요청으로 다룹니다. 트랜잭션 안에서 `DailyCapacity` 행을 잠그는 방법이 있습니다. 한도 행이 없는 상품과 SQLite는 따로 고려해야 합니다. |
 | 참고 | `harness/CONTRACT-3.md:41` | 이미 저장된 휴무일 예약과 한도 초과 예약은 그대로 남아 「예약 현황」에 「한도 초과」로 보일 수 있습니다. | 코드 수정 대상이 아닙니다. 운영팀이 기존 예약을 확인할지 정하면 됩니다. |
 | 참고 | `harness/results/3/measure-after.json` | after 측정이 커밋 전 상태(`fixed-2-dirty`)에서 기록됐습니다. 출력은 비교가 유효하다고 안내합니다. | 기록을 깔끔하게 남기려면 커밋한 뒤 after만 다시 측정합니다. |
+
+---
+
+## 두 번째 리뷰 — 문제 3 담당 (`requesting-code-review`, `fixed-2..HEAD`)
+
+**결론:** 필수 수정 없음. 병합 가능. `reservations/views.py:51`과 `:66` 두 줄이 RP1 · RP6대로이며 규칙 순서 · 안내 문구 · 저장 흐름은 그대로다.
+
+**독립성 주의:** `git diff fixed-2..HEAD`를 경로 제외 없이 실행해, HEAD 커밋에 든 `notes/review-3.md`(첫 리뷰) 본문을 읽게 됐다. 명세 · 코드 · 테스트를 직접 열어 다시 확인했지만 첫 리뷰와 완전히 독립된 판단은 아니다.
+
+### 잘 된 점
+
+- `views.py:51`의 `weekday()`는 0=월이라 저장 기준(`models.py:14`), 안내 문구의 `WEEKDAYS`와 같다.
+- `views.py:66`의 `pickup_at__date`는 `TIME_ZONE="Asia/Seoul"` 기준 날짜라 `status.py:25`의 현황 표와 같은 방식으로 날짜를 묶는다. 서울 08:00 예약은 `test_3_problem.py`의 C2 행이 확인한다.
+- 테스트 데이터에 맞춘 상수나 분기가 없다.
+
+### 지적
+
+| 구분 | 파일:줄 | 내용 | 고칠 방법 |
+|---|---|---|---|
+| 필수 수정 | — | 없음 | — |
+| 참고 | `reservations/views.py:63-78` | 합계 조회와 저장 사이에 잠금이 없어, 거의 동시에 들어온 두 예약이 함께 한도를 넘을 수 있다(추측: 재현하지 않음). 이번 변경 전부터 있던 구조다. | 별도 요청으로 다룬다. 트랜잭션 안에서 잠그되, 한도 행이 없는 상품과 SQLite는 따로 고려해야 한다. |
+| 참고 | `harness/CONTRACT-3.md` 「원인 분석 추천안」(함께 영향받는 화면) | 이미 저장된 휴무일 · 한도 초과 예약은 고친 뒤에도 남아 「예약 현황」에 보일 수 있다. | 코드 수정 대상이 아니다. 운영팀이 기존 예약을 확인할지 정하면 된다. |
+
+### 판단에서 뺀 항목
+
+- 동시 예약의 한도 초과: 명세 밖이고 이번 diff 전부터 있던 구조다(위 참고).
+- 기존의 잘못된 예약 정리: 요청과 완료 조건에 없다(위 참고).
+- 시각에 `+09:00` 같은 시간대를 붙여 직접 POST하면 500이 날 수 있음(`views.py:34, 42`, 추측, 실행하지 않음): 화면의 시각 입력칸은 이런 값을 보내지 않고, 바뀐 줄이 아니다.
+- 뷰와 `status.py`가 날짜별 합계를 각각 계산함: 지금은 같은 날짜 기준이고, 고치려면 「수정 파일」 밖을 건드려야 한다.
+
+### 범위 확인
+
+- `git diff fixed-2..HEAD --stat`(`notes/review-*` 제외): `reservations/views.py` 1개, 2줄 추가 · 2줄 삭제. 「수정 파일」 안이다.
+- `git diff baseline-3..HEAD --stat -- harness catalog/tests reservations/tests reservations/seeding.py catalog/seeding.py bakery docs`: 출력 없음.
+
+### 검사
+
+`.venv/Scripts/python.exe -B harness/check.py 3`
+
+```
+[영향 범위] 바꿀 코드 2곳 → 영향을 받는 기능 9개 · 그중 테스트가 없는 기능 0개
+[회귀 테스트] 7개 중 7개 통과
+[재현 테스트] 2개 중 2개 통과
+[그 밖의 테스트] test_3_ids.py ? 1개 중 1개 통과
+```
+
+`.venv/Scripts/python.exe -B manage.py test reservations catalog`
+
+```
+Found 41 test(s).
+Ran 41 tests in 0.578s
+OK
+```
+
+`check.py all`, `--label after`, `measure.py`, 뮤테이션, 화면에서 직접 해 보기는 실행하지 않았다.
